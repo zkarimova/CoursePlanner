@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Degree planning board</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#eceefa;--panel:#fff;--ink:#1c1a3a;--mute:#54527a;--line:#d5d6ee;--is:#2457e6;--mark:#c2500a;--cc:#0d7f55;--sbm:#8133c9;--none:#636b7d;--ok:#0d7f55;--bad:#c42338;--hi:#d81b72}
+@media(prefers-color-scheme:dark){:root{--bg:#121126;--panel:#1d1c38;--ink:#efeefc;--mute:#b2b0d6;--line:#38365f;--is:#86a8ff;--mark:#ffa260;--cc:#55d6a3;--sbm:#cb98ff;--none:#a5adbf;--ok:#55d6a3;--bad:#ff8b98;--hi:#ff77b4}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 "Bricolage Grotesque",system-ui,sans-serif}
+header{padding:20px;color:#fff;background:linear-gradient(115deg,#231a63,#5b23a8 60%,#a41d74)}
+h1{font-size:34px;font-weight:800;margin:0 0 10px}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 4px}
+button,input,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 9px;max-width:100%}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.key{background:var(--panel);color:var(--ink);border-radius:20px;padding:2px 10px;border-left:12px solid var(--c)}
+.meter{display:flex;height:20px;border-radius:10px;overflow:hidden;background:#ffffff30;margin:14px 0 8px}
+.meter i:nth-child(1){background:#5ef0b0}.meter i:nth-child(2){background:#ffd35c}.meter i:nth-child(3){background:repeating-linear-gradient(45deg,#fff8 0 6px,#fff3 6px 12px)}
+#totals b{font-size:24px;font-weight:800;margin-right:4px}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;padding:18px;align-items:start}
+aside{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}
+.panel,.zone{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+summary{cursor:pointer;font-weight:800}#form{display:grid;gap:6px;margin-top:8px}
+.group{margin-top:8px}.group>summary{color:var(--c)}
+.year{display:grid;grid-template-columns:2fr 1.4fr 2fr 1.4fr;gap:10px}
+.yearname{margin:14px 0 6px;font-size:19px}
+.zone{min-width:0;min-height:120px}
+.zone.past{background:transparent}
+.zone.current{border:3px solid var(--hi);box-shadow:0 6px 24px #d81b7240}
+.zone.ok{outline:3px dashed var(--ok)}.zone.bad{outline:3px dashed var(--bad)}.zone.over{filter:brightness(1.12) saturate(1.4)}
+.card{background:var(--panel);background:color-mix(in srgb,var(--c) 11%,var(--panel));border:1.5px solid var(--c);border-left-width:7px;border-radius:10px;padding:7px 9px;margin:7px 0;cursor:grab;overflow-wrap:anywhere}
+.card.taken{background:color-mix(in srgb,var(--c) 26%,var(--panel))}
+.card.covered{opacity:.5}
+.card b{font-size:16px;font-weight:800;color:var(--c)}.card.taken b{color:var(--ink)}
+.card small{display:block;color:var(--ink)}
+.card button,.card select{font-size:12px;padding:2px 6px}
+.grip{touch-action:none}
+.warn{color:var(--bad);font-weight:700}.done{color:var(--ok);font-weight:700}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--bad);color:var(--panel);padding:10px 16px;border-radius:10px;z-index:9}
+#toast:empty{display:none}
+#progress{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+#progress div>span{display:block;font-size:12px}
+.bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line);margin:2px 0 8px}
+.bar i{background:var(--c)}.bar i+i{opacity:.4}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{position:static;max-height:none}.year{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.year{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Degree planning board</h1>
+  <div class="row">
+    <span id="legend" class="row"></span>
+    <label>IS option <select id="option"></select></label>
+    <button id="export">Export JSON</button>
+    <button id="import">Import JSON</button><input type="file" id="file" accept=".json" hidden>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="totals" aria-live="polite"></div>
+</header>
+<main>
+  <aside>
+    <details class="panel" id="adder"><summary id="formTitle">Add a course</summary><form id="form">
+      <input id="code" required placeholder="Course code, e.g. ISOM 3260" aria-label="Course code">
+      <select id="type" required aria-label="Requirement type"></select>
+      <select id="area" aria-label="Requirement area"></select>
+      <select id="taken" aria-label="Status"><option value="">Not taken</option><option value="1">Taken</option></select>
+      <input id="title" placeholder="Title (optional)" aria-label="Title">
+      <input id="cr" type="number" min="0" max="12" step="0.5" placeholder="Credits (optional)" aria-label="Credits">
+      <button id="save" disabled>Add course</button>
+      <button type="button" id="cancel" hidden>Cancel edit</button>
+    </form></details>
+    <section class="zone" data-zone="pool" id="pool"></section>
+  </aside>
+  <div>
+    <button id="restore"></button>
+    <div id="board"></div>
+    <h2>Progress</h2>
+    <div id="progress"></div>
+  </div>
+</main>
+<div id="toast" role="alert"></div>
+<script>
+// ---------- Edit requirements here ----------
+// cr = credits needed, n = courses needed, codes/re = which course codes may count
+const one=(id,name,cr,...codes)=>({id,name,cr,n:1,codes});
+const REQUIREMENTS={
+ graduationCredits:120,
+ types:{
+  is:{name:'IS major',color:'is',areas:[
+   one('3210','ISOM 3210',3,'ISOM 3210'),one('3260','ISOM 3260',4,'ISOM 3260'),
+   one('prog','ISOM 3400 or 3320',3,'ISOM 3400','ISOM 3320'),
+   {id:'el',name:'IS electives',cr:10,n:3,re:/^ISOM [34][0-4]\d\d/}]},
+  mark:{name:'Marketing major',color:'mark',areas:[
+   one('3220','MARK 3220',4,'MARK 3220'),one('3420','MARK 3420',4,'MARK 3420'),one('4210','MARK 4210',4,'MARK 4210'),
+   {id:'el',name:'MARK electives (3000+)',cr:12,n:3,re:/^MARK [3-9]\d{3}/}]},
+  cc:{name:'Common Core',color:'cc',areas:[
+   {id:'hmw',name:'HMW',cr:3},{id:'ecomm',name:'E-Comm',cr:6},{id:'ccomm',name:'C-Comm',cr:3},
+   {id:'ctdl',name:'CTDL',cr:3},{id:'uxop',name:'Experiencing (UxOP)',cr:3},
+   {id:'a',name:'Arts',cr:3},{id:'h',name:'Humanities',cr:3},{id:'s',name:'Science',cr:3},{id:'t',name:'Technology',cr:3},
+   {id:'sa',name:'Social Analysis (substitution only)',cr:0}]},
+  sbm:{name:'Business School',color:'sbm',areas:[
+   ...[['ACCT 2010',3],['ACCT 2200',3],['FINA 2303',3],['ISOM 2010',3],['ISOM 2020',1],['ISOM 2500',3],['ISOM 2600',1],['ISOM 2700',3],['MARK 2120',3],['MGMT 2010',2],['MGMT 2110',3],['MGMT 2130',2]].map(([c,cr])=>one(c,c,cr,c)),
+   one('micro','Microeconomics',3,'ECON 2103','ECON 2113'),
+   one('macro','Macroeconomics',3,'ECON 2123'),
+   one('math','Math (1003/1012/1013/1020/1023)',3,'MATH 1003','MATH 1012','MATH 1013','MATH 1020','MATH 1023')]},
+  none:{name:'Not required',color:'none',areas:[]}
+ },
+ options:{
+  none:{name:'None',areas:[]},
+  ba:{name:'Business Analytics',areas:[one('3360','ISOM 3360 (BA option)',3,'ISOM 3360'),one('3900','ISOM 3900 (BA option)',3,'ISOM 3900')]},
+  audit:{name:'IS Auditing',areas:[one('4100','ISOM 4100 (Audit option)',3,'ISOM 4100'),one('4300','ISOM 4300 (Audit option)',3,'ISOM 4300')]}
+ },
+ // Surplus credits in "from" areas may cover these Common Core areas
+ substitutions:{into:['ctdl','uxop'],from:['ctdl','uxop','ecomm','ccomm','a','h','s','t','sa']}
+};
+const CURRENT_TERM='Winter 2026-27';
+const SLOTS={Fall:7,Winter:1,Spring:7,Summer:1};
+const KEY='coursePlanner.v1';
+
+// ---------- State ----------
+const YEARS=[2024,2025,2026,2027].map(y=>{const s=String(y+1).slice(2);return [`Fall ${y}`,`Winter ${y}-${s}`,`Spring ${y+1}`,`Summer ${y+1}`]});
+const TERMS=YEARS.flat().slice(0,-1); // ends at Spring 2028
+const NOW=TERMS.indexOf(CURRENT_TERM);
+const blank=()=>({courses:[],deleted:[],option:'none'});
+let state=blank(),editing=null,dragging=null,timer;
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const toast=m=>{$('toast').textContent=m;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3500)};
+const normalize=s=>String(s).toUpperCase().trim().replace(/\s+/g,' ').replace(/^([A-Z]{4}) ?(?=\d)/,'$1 ');
+const areas=t=>[...REQUIREMENTS.types[t].areas,...(t==='is'?REQUIREMENTS.options[state.option].areas:[])];
+// Chosen area, or an automatic match on the course code
+const areaOf=c=>areas(c.type).find(a=>c.area?a.id===c.area:a.codes?.includes(c.code));
+const fits=(c,a)=>a&&(c.ph?true:a.codes?a.codes.includes(c.code):!a.re||a.re.test(c.code));
+const credits=c=>c.cr??(areaOf(c)?.n===1?areaOf(c).cr:3);
+
+// Validates and cleans saved or imported data
+function load(d){
+  if(!d||!Array.isArray(d.courses))throw Error('bad file');
+  const seen=new Set();
+  return {seeded:!!d.seeded,option:Object.hasOwn(REQUIREMENTS.options,d.option)?d.option:'none',
+    deleted:(d.deleted||[]).filter(t=>TERMS.includes(t)),
+    courses:d.courses.map((c,i)=>{
+      const code=normalize(c.code);
+      if(!code||seen.has(code)||!Object.hasOwn(REQUIREMENTS.types,c.type))throw Error('bad course');
+      seen.add(code);
+      const taken=!!c.taken,t=TERMS.indexOf(c.term);
+      const ok=t>=0&&taken===(t<NOW)&&!(d.deleted||[]).includes(c.term);
+      return {id:`c${Date.now()}_${i}`,code,type:c.type,area:String(c.area||''),taken,title:String(c.title||''),
+        cr:c.cr==null?null:Number(c.cr)||0,term:ok?c.term:null,ph:!!c.ph};
+    })};
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{toast('Could not auto-save. Use Export JSON.')}}
+
+// ---------- Courses listed in your requirement files ----------
+// [type, area, code, title, credits, placeholder]
+const SEED=[
+ ...[['3210','ISOM 3210','Info Systems Analysis and Design',3],['3260','ISOM 3260','Database Design and Admin',4],['prog','ISOM 3400','Business Apps in Python',3],['prog','ISOM 3320','Business Apps in Java',3],
+  ['3360','ISOM 3360','Data Mining',3],['3900','ISOM 3900','Decision Analytics',3],['4100','ISOM 4100','IS Auditing',3],['4300','ISOM 4300','IS Control and Assurance',3]].map(x=>['is',...x]),
+ ...[4,3,3].map((cr,i)=>['is','el',`IS ELECTIVE ${i+1}`,'Edit to add the real code',cr,1]),
+ ...[['3220','MARK 3220','Marketing Research'],['3420','MARK 3420','Consumer Behavior'],['4210','MARK 4210','Strategic Marketing']].map(x=>['mark',...x,4]),
+ ...[1,2,3].map(i=>['mark','el',`MARK ELECTIVE ${i}`,'Edit to add the real code',4,1]),
+ ...[['ACCT 2010','Accounting I',3],['ACCT 2200','Accounting II',3],['FINA 2303','Financial Management',3],['ISOM 2010','Intro to Information Systems',3],['ISOM 2020','Coding for Business',1],['ISOM 2500','Business Statistics',3],['ISOM 2600','Intro to Business Analytics',1],['ISOM 2700','Operations Management',3],['MARK 2120','Marketing Management',3],['MGMT 2010','Ethics and the Individual',2],['MGMT 2110','Organizational Behavior',3],['MGMT 2130','Ethics and Social Responsibility',2]].map(([c,t,cr])=>['sbm',c,c,t,cr]),
+ ['sbm','micro','ECON 2103','Principles of Microeconomics',3],['sbm','micro','ECON 2113','Microeconomics',3],['sbm','macro','ECON 2123','Macroeconomics',3],
+ ...[['1003','Calculus and Linear Algebra',3],['1012','Calculus IA',4],['1013','Calculus I',3],['1020','Accelerated Calculus',4],['1023','Honors Calculus I',3]].map(([c,t,cr])=>['sbm','math','MATH '+c,t,cr]),
+ ...[['hmw','HMW','Habits, Mindsets, Wellness'],['ecomm','E-COMM 1','English Communication'],['ecomm','E-COMM 2','English Communication'],['ccomm','C-COMM','Chinese Communication'],['ctdl','CTDL','Critical Thinking and Data'],['uxop','UXOP','Experiencing'],['a','ARTS','Common Core Arts'],['h','HUMANITIES','Common Core Humanities'],['s','SCIENCE','Common Core Science'],['t','TECHNOLOGY','Common Core Technology']].map(x=>['cc',...x,3,1])
+];
+function seed(){
+  if(state.seeded)return;
+  const had=[...state.courses];
+  SEED.forEach(([type,area,code,title,cr,ph],i)=>{
+    if(had.some(c=>c.code===code||(ph&&c.type===type&&c.area===area)))return;
+    const hmw=code==='HMW'; // from your answers: HMW and ISOM 3400 are taken
+    state.courses.push({id:'s'+i,type,area,code,title,cr,ph:!!ph,taken:hmw||code==='ISOM 3400',term:hmw&&!state.deleted.includes('Spring 2025')?'Spring 2025':null});
+  });
+  state.seeded=true;save();
+}
+
+// ---------- Moving courses ----------
+function problem(c,zone){
+  if(zone==='pool')return '';
+  if(c.taken&&TERMS.indexOf(zone)>=NOW)return 'Taken courses can only go in past terms.';
+  if(!c.taken&&TERMS.indexOf(zone)<NOW)return 'Untaken courses can only go in the current or a future term.';
+  const max=SLOTS[zone.split(' ')[0]];
+  if(state.courses.filter(x=>x.term===zone&&x!==c).length>=max)return `${zone} is full (${max} max).`;
+  return '';
+}
+function move(id,zone){
+  const c=state.courses.find(x=>x.id===id);if(!c)return;
+  const p=problem(c,zone);
+  if(p)toast(p);else{c.term=zone==='pool'?null:zone;save()}
+  render();
+}
+function paint(){
+  const c=state.courses.find(x=>x.id===dragging);
+  document.querySelectorAll('[data-zone]').forEach(z=>{
+    z.classList.remove('ok','bad','over');
+    if(c)z.classList.add(problem(c,z.dataset.zone)?'bad':'ok');
+  });
+}
+
+// ---------- Rendering ----------
+function card(c,covered){
+  const t=REQUIREMENTS.types[c.type],a=areaOf(c);
+  const status=c.type==='none'?(c.taken?'Taken, not required':'Optional elective'):(c.taken?'Taken':'Required, not taken');
+  const zones=['pool',...TERMS.filter(z=>!state.deleted.includes(z))].filter(z=>z===(c.term||'pool')||!problem(c,z));
+  return `<article class="card ${c.taken?'taken':''} ${covered?'covered':''}" draggable="true" data-id="${c.id}" style="--c:var(--${t.color})">
+  <b>${esc(c.code)}</b> ${credits(c)} cr<small>${esc(c.title||a?.name||'')}</small>
+  <small>${t.name}. ${covered?'Not needed, already covered':status}</small>
+  ${c.type!=='none'&&!fits(c,a)?'<small class="warn">Not counting: pick a matching area</small>':''}
+  <button class="grip" aria-hidden="true" tabindex="-1">⠿</button>
+  <button data-toggle aria-pressed="${c.taken}">${c.taken?'✓ Taken':'Mark taken'}</button>
+  <select data-move aria-label="Move ${esc(c.code)}">${zones.map(z=>`<option value="${z}" ${z===(c.term||'pool')?'selected':''}>${z==='pool'?'Unplaced':z}</option>`).join('')}</select>
+  <button data-edit aria-label="Edit ${esc(c.code)}">✎</button> <button data-del aria-label="Delete ${esc(c.code)}">✕</button></article>`;
+}
+// Credits and course counts per requirement area
+function tally(list){
+  const m={},get=k=>m[k]||(m[k]={cr:0,n:0,big:false});
+  list.forEach(c=>{const a=areaOf(c);if(!fits(c,a))return;const x=get(c.type+a.id);x.cr+=credits(c);x.n++;if(c.code.startsWith('ISOM 4400'))x.big=true});
+  const {into,from}=REQUIREMENTS.substitutions,cc=REQUIREMENTS.types.cc.areas;
+  let spare=cc.filter(a=>from.includes(a.id)).reduce((s,a)=>s+Math.max(0,get('cc'+a.id).cr-a.cr),0);
+  cc.filter(a=>into.includes(a.id)).forEach(a=>{const x=get('cc'+a.id),use=Math.min(spare,Math.max(0,a.cr-x.cr));x.cr+=use;spare-=use});
+  return get;
+}
+function renderProgress(){
+  const taken=state.courses.filter(c=>c.taken),planned=state.courses.filter(c=>!c.taken&&c.term);
+  const done=tally(taken),all=tally([...taken,...planned]),goal=REQUIREMENTS.graduationCredits;
+  let still=0;
+  $('progress').innerHTML=Object.entries(REQUIREMENTS.types).filter(([k])=>k!=='none').map(([t,type])=>{
+    const rows=areas(t).filter(a=>a.cr).map(a=>{
+      const d=done(t+a.id),x=all(t+a.id),short=a.n?Math.max(0,a.n-(x.big?1:0)-x.n):0,left=Math.max(0,a.cr-x.cr);still+=left;
+      const pct=v=>Math.min(100,v/a.cr*100);
+      return `<div>${a.name} <span class="${left||short?'warn':'done'}">${d.cr} done, ${x.cr-d.cr} planned, ${left||short?`⚠ ${left} cr left${short&&a.n>1?`, ${short} course(s)`:''}`:'✓ covered'}</span><div class="bar"><i style="width:${pct(d.cr)}%"></i><i style="width:${Math.min(100-pct(d.cr),pct(x.cr-d.cr))}%"></i></div></div>`;
+    }).join('');
+    return `<section class="panel" style="--c:var(--${type.color})"><h3 style="color:var(--c)">${type.name}</h3>${rows}</section>`;
+  }).join('');
+  const sum=l=>l.reduce((s,c)=>s+credits(c),0),a=sum(taken),b=sum(planned),total=a+b+still,placed=state.courses.filter(c=>c.term).length;
+  const item=(v,k)=>`<span><b>${v}</b>${k}</span>`;
+  $('totals').innerHTML=`<div class="meter" aria-hidden="true">${[a,b,still].map(v=>`<i style="width:${v/Math.max(goal,total)*100}%"></i>`).join('')}</div>
+  <div class="row">${item(a,'credits taken')}${item(b,'planned ahead')}${item(still,'required, not planned')}${item(total,'estimated at graduation')}${item(Math.max(0,goal-total),'extra to reach '+goal)}${item(placed,'placed')}${item(state.courses.length-placed,'unplaced')}</div>`;
+}
+function render(){
+  $('option').value=state.option;
+  const pool=state.courses.filter(c=>!c.term&&!(c.area.match(/^(3360|3900|4100|4300)$/)&&!areaOf(c)));
+  const used=tally(state.courses.filter(c=>c.taken||c.term));
+  const covered=c=>{const a=areaOf(c);return !c.taken&&a?.n===1&&used(c.type+a.id).n>0};
+  const closed=[...document.querySelectorAll('.group:not([open])')].map(d=>d.dataset.type);
+  $('pool').innerHTML=`<h2>Courses to place (${pool.length})</h2>`+Object.entries(REQUIREMENTS.types).map(([k,t])=>{
+    const l=pool.filter(c=>c.type===k);
+    return l.length?`<details class="group" data-type="${k}" ${closed.includes(k)?'':'open'} style="--c:var(--${t.color})"><summary>${t.name} (${l.length})</summary>${l.map(c=>card(c,covered(c))).join('')}</details>`:'';
+  }).join('');
+  $('board').innerHTML=YEARS.map((y,n)=>`<h2 class="yearname">Year ${n+1}, ${2024+n}-${25+n}</h2><div class="year">${y.filter(z=>TERMS.includes(z)).map(z=>{
+    if(state.deleted.includes(z))return '<div></div>';
+    const list=state.courses.filter(c=>c.term===z),i=TERMS.indexOf(z);
+    return `<section class="zone ${i<NOW?'past':i===NOW?'current':''}" data-zone="${z}"><h3>${z}${i===NOW?' (current)':''}</h3>
+    <small>${list.length}/${SLOTS[z.split(' ')[0]]} slots, ${list.reduce((s,c)=>s+credits(c),0)} cr</small>
+    <button data-delterm="${z}" aria-label="Delete term ${z}">Delete term</button>${list.map(c=>card(c)).join('')}</section>`;
+  }).join('')}</div>`).join('');
+  $('restore').textContent=`Restore deleted terms (${state.deleted.length})`;
+  $('restore').disabled=!state.deleted.length;
+  renderProgress();
+}
+
+// ---------- Form ----------
+function fillAreas(value=''){
+  const t=$('type').value;
+  $('area').innerHTML='<option value="">Area (optional)</option>'+(t?areas(t).map(a=>`<option value="${a.id}">${a.name}</option>`).join(''):'');
+  $('area').value=value;$('save').disabled=!t;
+}
+function resetForm(){editing=null;$('form').reset();fillAreas();$('formTitle').textContent='Add a course';$('save').textContent='Add course';$('cancel').hidden=true}
+$('type').onchange=()=>fillAreas();
+$('cancel').onclick=resetForm;
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const code=normalize($('code').value);
+  if(!code||!$('type').value)return;
+  if(state.courses.some(c=>c.code===code&&c.id!==editing))return toast(`${code} is already on the board.`);
+  const c=state.courses.find(x=>x.id===editing)||{id:'c'+Date.now(),term:null};
+  if(c.code!==code)c.ph=false;
+  Object.assign(c,{code,type:$('type').value,area:$('area').value,taken:!!$('taken').value,title:$('title').value.trim(),cr:$('cr').value===''?null:+$('cr').value});
+  if(c.term&&problem(c,c.term)){c.term=null;toast('Status changed, so the course moved to Unplaced.')}
+  if(!editing)state.courses.push(c);
+  save();resetForm();render();
+};
+
+// ---------- Events ----------
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const c=state.courses.find(x=>x.id===b.closest('.card')?.dataset.id);
+  if(b.dataset.delterm){
+    const z=b.dataset.delterm;state.deleted.push(z);
+    state.courses.forEach(x=>{if(x.term===z)x.term=null});
+  }else if(c&&'toggle' in b.dataset){
+    c.taken=!c.taken;
+    if(c.term&&problem(c,c.term)){c.term=null;toast('Moved to Unplaced. Now drag it into a matching term.')}
+  }else if(c&&'del' in b.dataset){
+    if(!confirm(`Delete ${c.code}?`))return;
+    state.courses=state.courses.filter(x=>x!==c);if(editing===c.id)resetForm();
+  }else if(c&&'edit' in b.dataset){
+    editing=c.id;$('code').value=c.code;$('type').value=c.type;fillAreas(c.area);
+    $('taken').value=c.taken?'1':'';$('title').value=c.title;$('cr').value=c.cr??'';
+    $('formTitle').textContent='Edit course';$('save').textContent='Save changes';$('cancel').hidden=false;
+    $('adder').open=true;$('form').scrollIntoView();$('code').focus();return;
+  }else return;
+  save();render();
+});
+document.addEventListener('change',e=>{if(e.target.matches('[data-move]'))move(e.target.closest('.card').dataset.id,e.target.value)});
+$('option').onchange=e=>{state.option=e.target.value;save();resetForm();render()};
+$('restore').onclick=()=>{state.deleted=[];save();render()};
+$('reset').onclick=()=>{if(confirm('Erase all courses and settings?')){state=blank();seed();resetForm();render()}};
+$('export').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
+  a.download='course-plan.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const next=load(JSON.parse(await f.text()));if(confirm('Replace the current board?')){state=next;seed();save();resetForm();render()}}
+  catch{toast('That file is not a valid course plan.')}
+  e.target.value='';
+};
+
+// Mouse drag and drop (native HTML5)
+const zoneOf=el=>el?.closest?.('[data-zone]');
+const hover=z=>{document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));z?.classList.add('over')};
+const end=()=>{dragging=null;paint()};
+document.addEventListener('dragstart',e=>{const c=e.target.closest?.('.card');if(!c)return;dragging=c.dataset.id;e.dataTransfer.setData('text/plain',dragging);paint()});
+document.addEventListener('dragover',e=>{const z=zoneOf(e.target);if(z&&dragging){e.preventDefault();hover(z)}});
+document.addEventListener('drop',e=>{const z=zoneOf(e.target);if(z&&dragging){e.preventDefault();move(dragging,z.dataset.zone);end()}});
+document.addEventListener('dragend',end);
+// Touch: drag by the ⠿ handle
+const under=e=>{const p=e.changedTouches[0];return zoneOf(document.elementFromPoint(p.clientX,p.clientY))};
+document.addEventListener('touchstart',e=>{if(e.target.closest('.grip')){dragging=e.target.closest('.card').dataset.id;paint()}},{passive:true});
+document.addEventListener('touchmove',e=>{
+  if(!dragging)return;e.preventDefault();hover(under(e));
+  const y=e.touches[0].clientY;if(y<70)scrollBy(0,-15);else if(y>innerHeight-70)scrollBy(0,15);
+},{passive:false});
+document.addEventListener('touchend',e=>{if(!dragging)return;const z=under(e);if(z)move(dragging,z.dataset.zone);end()});
+document.addEventListener('touchcancel',end);
+
+// ---------- Start ----------
+const options=o=>Object.entries(o).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('');
+$('type').innerHTML='<option value="">Requirement type (required)</option>'+options(REQUIREMENTS.types);
+$('option').innerHTML=options(REQUIREMENTS.options);
+$('legend').innerHTML=Object.values(REQUIREMENTS.types).map(t=>`<span class="key" style="--c:var(--${t.color})">${t.name}</span>`).join('');
+try{const raw=localStorage.getItem(KEY);if(raw)state=load(JSON.parse(raw))}
+catch{toast('Saved data could not be read.');try{localStorage.setItem(KEY+'.backup',localStorage.getItem(KEY))}catch{}}
+seed();fillAreas();render();
+</script>
+</body>
+</html>
